@@ -1,34 +1,52 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Plus, X, Check, Play, Pause, SkipBack, SkipForward,
-  RotateCcw, Volume2, ListChecks, Headphones
+  RotateCcw, Volume2, ListChecks, Headphones, Pencil, Minus
 } from 'lucide-react';
 
 /* ━━━━━━━ PLAYLIST DATA ━━━━━━━ */
 const PLAYLIST = [
   {
     id: 1, title: "Neon Drift", artist: "Synthwave Radio",
-    coverUrl: "https://picsum.photos/seed/neon/300/300",
+    coverUrl: "https://picsum.photos/id/1081/300/300",
     themeColors: ["#0f0c29", "#302b63", "#24243e"]
   },
   {
     id: 2, title: "Forest Rain", artist: "Ambient Collective",
-    coverUrl: "https://picsum.photos/seed/forest/300/300",
+    coverUrl: "https://picsum.photos/id/15/300/300",
     themeColors: ["#134e5e", "#1a3a2a", "#0d2b1a"]
   },
   {
     id: 3, title: "Golden Hour", artist: "Lo-fi Café",
-    coverUrl: "https://picsum.photos/seed/golden/300/300",
+    coverUrl: "https://picsum.photos/id/429/300/300",
     themeColors: ["#3d1c00", "#8b4513", "#5c2a00"]
   },
   {
     id: 4, title: "Arctic Pulse", artist: "Cryo Beats",
-    coverUrl: "https://picsum.photos/seed/arctic/300/300",
+    coverUrl: "https://picsum.photos/id/392/300/300",
     themeColors: ["#001f3f", "#003366", "#0a1628"]
   }
 ];
 
-const TIMER_DURATIONS = { focus: 25 * 60, short: 5 * 60, long: 15 * 60 };
+const DEFAULT_DURATIONS = { focus: 25, short: 5, long: 15 };
+
+const QUOTES = [
+  "Deep work is the superpower of the 21st century.",
+  "You don't have to be extreme, just consistent.",
+  "One focused hour beats three distracted ones.",
+  "The expert was once a beginner who refused to quit.",
+  "Small progress is still progress.",
+  "Discipline is choosing between what you want now and what you want most.",
+  "Your future self is watching you right now through memories.",
+  "Energy flows where attention goes.",
+  "Done is better than perfect. Start anyway.",
+  "Protect your focus like it\u2019s your most valuable asset \u2014 because it is.",
+  "The pain of discipline weighs ounces. The pain of regret weighs tons.",
+  "Every session counts. Every minute matters.",
+  "Distraction is the enemy of greatness.",
+  "Show up. Do the work. Trust the process.",
+  "You are one focused session away from a breakthrough.",
+];
 
 /* ══════════════════════════════════════════
    COMPONENT — TaskManager (Left Column)
@@ -55,7 +73,7 @@ function TaskManager({ tasks, setTasks, taskInput, setTaskInput, inputShake, set
   const handleKeyDown = e => { if (e.key === 'Enter') addTask(); };
 
   return (
-    <div className="glass-card flex flex-col h-full p-6 gap-4 animate-[fadeSlideUp_0.5s_ease_forwards]">
+    <div className="glass-card flex flex-col lg:h-full p-5 lg:p-6 gap-3 animate-[fadeSlideUp_0.5s_ease_forwards]">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -68,7 +86,7 @@ function TaskManager({ tasks, setTasks, taskInput, setTaskInput, inputShake, set
       </div>
 
       {/* Input */}
-      <div className={`flex gap-2 ${inputShake ? 'animate-shake' : ''}`}>
+      <div className={`flex gap-2 mb-2 ${inputShake ? 'animate-shake' : ''}`}>
         <input
           ref={inputRef}
           value={taskInput}
@@ -84,13 +102,14 @@ function TaskManager({ tasks, setTasks, taskInput, setTaskInput, inputShake, set
           className="p-2.5 rounded-xl border border-white/10 bg-white/5
                      hover:bg-white/10 text-white/60 hover:text-white
                      transition-all duration-200 active:scale-95"
+          style={{ minWidth: 44, minHeight: 44 }}
         >
           <Plus size={18} />
         </button>
       </div>
 
       {/* Task list */}
-      <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-0">
+      <div className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-0 max-h-[400px] lg:max-h-none">
         {tasks.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full gap-3 text-white/20">
             <ListChecks size={40} strokeWidth={1} />
@@ -127,8 +146,9 @@ function TaskManager({ tasks, setTasks, taskInput, setTaskInput, inputShake, set
               {/* Delete */}
               <button
                 onClick={e => { e.stopPropagation(); deleteTask(task.id); }}
-                className="opacity-0 group-hover:opacity-100 transition-opacity
+                className="task-delete-btn opacity-0 group-hover:opacity-100 transition-opacity
                            duration-200 text-white/40 hover:text-red-400 p-1"
+                style={{ minWidth: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               >
                 <X size={14} />
               </button>
@@ -143,14 +163,21 @@ function TaskManager({ tasks, setTasks, taskInput, setTaskInput, inputShake, set
 /* ══════════════════════════════════════════
    COMPONENT — PomodoroTimer (Center Column)
    ══════════════════════════════════════════ */
-function PomodoroTimer({ timerMode, setTimerMode, timeLeft, setTimeLeft, timerRunning, setTimerRunning, themeColors }) {
-  const intervalRef = useRef(null);
+function PomodoroTimer({ timerMode, setTimerMode, timeLeft, setTimeLeft, timerRunning, setTimerRunning, themeColors, durations, setDurations, sessionsToday, onFocusComplete }) {
   const cycleRef = useRef(0);
 
-  const totalDuration = TIMER_DURATIONS[timerMode];
+  const totalDuration = durations[timerMode] * 60;
   const radius = 120;
   const circumference = 2 * Math.PI * radius;
   const progress = 1 - timeLeft / totalDuration;
+
+  /* Duration editor state */
+  const [isEditingDuration, setIsEditingDuration] = useState(false);
+  const [editValue, setEditValue] = useState(durations[timerMode]);
+
+  /* Quote ticker state */
+  const [quoteIndex, setQuoteIndex] = useState(0);
+  const [quoteVisible, setQuoteVisible] = useState(true);
 
   const modes = [
     { key: 'focus', label: 'Focus' },
@@ -158,11 +185,16 @@ function PomodoroTimer({ timerMode, setTimerMode, timeLeft, setTimeLeft, timerRu
     { key: 'long', label: 'Long Break' },
   ];
 
-  const switchMode = mode => {
+  const switchMode = useCallback((mode) => {
     setTimerMode(mode);
-    setTimeLeft(TIMER_DURATIONS[mode]);
     setTimerRunning(false);
-  };
+    setIsEditingDuration(false);
+  }, [setTimerMode, setTimerRunning]);
+
+  /* When mode changes, reset timeLeft to that mode's duration */
+  useEffect(() => {
+    setTimeLeft(durations[timerMode] * 60);
+  }, [timerMode, durations, setTimeLeft]);
 
   const playChime = useCallback(() => {
     try {
@@ -179,43 +211,74 @@ function PomodoroTimer({ timerMode, setTimerMode, timeLeft, setTimeLeft, timerRu
     } catch { /* ignore audio errors */ }
   }, []);
 
-  useEffect(() => {
-    if (!timerRunning || timeLeft <= 0) {
-      clearInterval(intervalRef.current);
-      return;
+  const handleTimerComplete = useCallback(() => {
+    playChime();
+
+    // Browser notification
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification('FocusFlow', {
+          body: timerMode === 'focus'
+            ? '\uD83C\uDFAF Focus session complete! Time for a break.'
+            : '\u2615 Break over. Ready to focus?',
+          icon: '/vite.svg'
+        });
+      }
+    } catch { /* ignore */ }
+
+    if (timerMode === 'focus') {
+      onFocusComplete();
+      cycleRef.current += 1;
+      const nextMode = cycleRef.current % 4 === 0 ? 'long' : 'short';
+      setTimeout(() => setTimerMode(nextMode), 500);
+    } else {
+      setTimeout(() => setTimerMode('focus'), 500);
     }
-    intervalRef.current = setInterval(() => {
+  }, [timerMode, playChime, onFocusComplete, setTimerMode]);
+
+  /* FIX 1: Proper timer effect with cleanup — only timerRunning as dependency */
+  useEffect(() => {
+    if (!timerRunning) return;
+
+    const interval = setInterval(() => {
       setTimeLeft(prev => {
         if (prev <= 1) {
-          clearInterval(intervalRef.current);
+          clearInterval(interval);
           setTimerRunning(false);
-          playChime();
-
-          // Auto-advance mode
-          if (timerMode === 'focus') {
-            cycleRef.current += 1;
-            const nextMode = cycleRef.current % 4 === 0 ? 'long' : 'short';
-            setTimeout(() => {
-              setTimerMode(nextMode);
-              setTimeLeft(TIMER_DURATIONS[nextMode]);
-            }, 500);
-          } else {
-            setTimeout(() => {
-              setTimerMode('focus');
-              setTimeLeft(TIMER_DURATIONS.focus);
-            }, 500);
-          }
+          handleTimerComplete();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
-    return () => clearInterval(intervalRef.current);
-  }, [timerRunning, timerMode, playChime, setTimeLeft, setTimerMode, setTimerRunning]);
+
+    return () => clearInterval(interval);
+  }, [timerRunning]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Quote rotation */
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setQuoteVisible(false);
+      setTimeout(() => {
+        setQuoteIndex(prev => (prev + 1) % QUOTES.length);
+        setQuoteVisible(true);
+      }, 500);
+    }, 8000);
+    return () => clearInterval(interval);
+  }, []);
 
   const resetTimer = () => {
     setTimerRunning(false);
-    setTimeLeft(TIMER_DURATIONS[timerMode]);
+    setTimeLeft(durations[timerMode] * 60);
+  };
+
+  const confirmDuration = () => {
+    const clamped = Math.max(1, Math.min(90, editValue));
+    const newDurations = { ...durations, [timerMode]: clamped };
+    setDurations(newDurations);
+    setTimerRunning(false);
+    setTimeLeft(clamped * 60);
+    setIsEditingDuration(false);
   };
 
   const mins = String(Math.floor(timeLeft / 60)).padStart(2, '0');
@@ -224,43 +287,56 @@ function PomodoroTimer({ timerMode, setTimerMode, timeLeft, setTimeLeft, timerRu
   const modeLabel = timerMode === 'focus' ? 'Focus Session' : timerMode === 'short' ? 'Short Break' : 'Long Break';
 
   return (
-    <div className="glass-card flex flex-col items-center justify-center h-full p-8 gap-8
+    <div className="glass-card flex flex-col items-center justify-between lg:h-full p-5 lg:p-8 gap-6 lg:gap-0
                     animate-[fadeSlideUp_0.5s_0.1s_ease_forwards] opacity-0"
          style={{ animationFillMode: 'forwards' }}
     >
-      {/* Mode tabs */}
-      <div className="flex gap-1 p-1 rounded-2xl bg-white/5 border border-white/10">
-        {modes.map(m => (
-          <button
-            key={m.key}
-            onClick={() => switchMode(m.key)}
-            className={`px-4 py-2 rounded-xl text-sm font-sans font-medium transition-all duration-200
-              ${timerMode === m.key
-                ? 'bg-white/15 text-white shadow-lg'
-                : 'text-white/40 hover:text-white/70'}`}
-          >
-            {m.label}
-          </button>
-        ))}
+      {/* Top section */}
+      <div className="flex flex-col items-center gap-3">
+        {/* Mode tabs */}
+        <div className="flex gap-1 p-1 rounded-2xl bg-white/5 border border-white/10">
+          {modes.map(m => (
+            <button
+              key={m.key}
+              onClick={() => switchMode(m.key)}
+              className={`px-3 py-2 rounded-xl text-xs md:text-sm font-sans font-medium transition-all duration-200
+                ${timerMode === m.key
+                  ? 'bg-white/15 text-white shadow-lg'
+                  : 'text-white/40 hover:text-white/70'}`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Session counter badge */}
+        <div
+          className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs transition-opacity duration-300"
+          style={{
+            background: 'rgba(255,255,255,0.07)',
+            color: 'rgba(255,255,255,0.5)',
+            opacity: sessionsToday === 0 ? 0 : 1
+          }}
+        >
+          🔥 {sessionsToday} session{sessionsToday !== 1 ? 's' : ''} today
+        </div>
       </div>
 
-      {/* SVG ring */}
-      <div className="relative">
-        <svg width="280" height="280" viewBox="0 0 280 280">
+      {/* Center: SVG ring + digits */}
+      <div className="relative" style={{ maxWidth: 280 }}>
+        <svg width="100%" height="100%" viewBox="0 0 280 280" className="max-w-[240px] md:max-w-[280px] mx-auto">
           <defs>
-            <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor={themeColors[0]} />
-              <stop offset="100%" stopColor={themeColors[1]} />
+            <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#a78bfa" />
+              <stop offset="100%" stopColor="#06b6d4" />
             </linearGradient>
-            {timerRunning && (
-              <filter id="glow">
-                <feGaussianBlur stdDeviation="6" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            )}
+            <filter id="glow">
+              <feGaussianBlur stdDeviation="6" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
           </defs>
 
           {/* Background ring */}
@@ -275,46 +351,138 @@ function PomodoroTimer({ timerMode, setTimerMode, timeLeft, setTimeLeft, timerRu
           <circle
             cx="140" cy="140" r={radius}
             fill="none"
-            stroke="url(#ringGrad)"
-            strokeWidth="8"
+            stroke="url(#ringGradient)"
+            strokeWidth="6"
             strokeLinecap="round"
             strokeDasharray={circumference}
             strokeDashoffset={circumference * (1 - progress)}
             transform="rotate(-90 140 140)"
-            style={{ transition: 'stroke-dashoffset 0.8s ease' }}
-            filter={timerRunning ? 'url(#glow)' : undefined}
+            style={{
+              transition: 'stroke-dashoffset 0.8s ease',
+              animation: timerRunning ? 'ringPulse 2s ease-in-out infinite' : 'none'
+            }}
+            filter="url(#glow)"
           />
         </svg>
 
         {/* Timer digits */}
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="font-mono text-7xl font-bold text-white tabular-nums tracking-tight">
+          <span className="font-mono font-bold text-white tabular-nums tracking-tight" style={{ fontSize: 'clamp(3.5rem, 15vw, 5rem)' }}>
             {mins}:{secs}
           </span>
-          <span className="text-white/40 text-sm tracking-widest uppercase font-sans mt-2">
-            {modeLabel}
-          </span>
+
+          {/* Mode label OR duration editor */}
+          {isEditingDuration ? (
+            <div
+              className="flex items-center gap-3 mt-3"
+              style={{
+                background: 'rgba(255,255,255,0.08)',
+                border: '1px solid rgba(255,255,255,0.15)',
+                borderRadius: '9999px',
+                padding: '8px 16px'
+              }}
+            >
+              <button
+                onClick={() => setEditValue(v => Math.max(1, v - 1))}
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-lg
+                           transition-all flex items-center justify-center active:scale-90"
+              >
+                <Minus size={16} />
+              </button>
+              <span className="font-mono text-white font-bold text-xl w-8 text-center tabular-nums">
+                {editValue}
+              </span>
+              <button
+                onClick={() => setEditValue(v => Math.min(90, v + 1))}
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-lg
+                           transition-all flex items-center justify-center active:scale-90"
+              >
+                <Plus size={16} />
+              </button>
+              <span className="text-white/40 text-sm">min</span>
+              <button
+                onClick={confirmDuration}
+                className="px-4 py-1.5 rounded-full text-sm font-semibold text-white transition-all
+                           hover:brightness-115 hover:scale-105 active:scale-95"
+                style={{ background: 'linear-gradient(135deg, #a78bfa, #06b6d4)' }}
+              >
+                ✓ Set
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => { setEditValue(durations[timerMode]); setIsEditingDuration(true); }}
+              className="flex items-center gap-1.5 mt-2 group cursor-pointer"
+            >
+              <span className="text-white/40 text-sm tracking-widest uppercase font-sans">
+                {modeLabel}
+              </span>
+              <Pencil size={12} className="text-white/20 group-hover:text-white/50 transition-colors" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Controls */}
-      <div className="flex items-center gap-5">
-        <button
-          onClick={resetTimer}
-          className="p-3 rounded-full bg-white/5 hover:bg-white/10
-                     text-white/60 hover:text-white transition-all
-                     hover:scale-110 active:scale-95"
-        >
-          <RotateCcw size={20} />
-        </button>
-        <button
-          onClick={() => setTimerRunning(r => !r)}
-          className="p-5 rounded-full text-white transition-all
-                     hover:scale-110 active:scale-95 shadow-lg"
-          style={{ background: `linear-gradient(135deg, ${themeColors[0]}, ${themeColors[1]})` }}
-        >
-          {timerRunning ? <Pause size={28} /> : <Play size={28} className="ml-0.5" />}
-        </button>
+      <div className="flex flex-col items-center gap-4">
+        <div className="flex items-center gap-5">
+          <button
+            onClick={resetTimer}
+            className="p-3 rounded-full transition-all duration-200
+                       hover:scale-110 active:scale-95 cursor-pointer
+                       text-white/60 hover:text-white"
+            style={{ minWidth: 44, minHeight: 44, background: 'rgba(255,255,255,0.08)' }}
+          >
+            <RotateCcw size={20} />
+          </button>
+          <button
+            onClick={() => setTimerRunning(r => !r)}
+            className="p-5 rounded-full text-white transition-all
+                       hover:scale-110 active:scale-95 shadow-lg"
+            style={{ background: `linear-gradient(135deg, ${themeColors[0]}, ${themeColors[1]})` }}
+          >
+            {timerRunning ? <Pause size={28} /> : <Play size={28} className="ml-0.5" />}
+          </button>
+          <button
+            onClick={() => {
+              const order = ['focus', 'short', 'long'];
+              const nextIdx = (order.indexOf(timerMode) + 1) % order.length;
+              switchMode(order[nextIdx]);
+            }}
+            className="p-3 rounded-full transition-all duration-200
+                       hover:scale-110 active:scale-95 cursor-pointer
+                       text-white/60 hover:text-white"
+            style={{ minWidth: 44, minHeight: 44, background: 'rgba(255,255,255,0.08)' }}
+          >
+            <SkipForward size={20} />
+          </button>
+        </div>
+
+        {/* Keyboard hints — only when paused */}
+        {!timerRunning && (
+          <p className="text-xs text-center" style={{ color: 'rgba(255,255,255,0.2)' }}>
+            Space to start · R to reset · 1 / 2 / 3 for modes
+          </p>
+        )}
+      </div>
+
+      {/* Quote ticker */}
+      <div className="w-full relative" style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}>
+        <span className="absolute top-3 left-2 text-3xl select-none" style={{ opacity: 0.15, color: 'white', lineHeight: 1 }}>&ldquo;</span>
+        <div className="py-4 px-6">
+          <p
+            className="font-sans text-sm italic text-center mx-auto"
+            style={{
+              color: 'rgba(255,255,255,0.45)',
+              letterSpacing: '0.01em',
+              maxWidth: '480px',
+              opacity: quoteVisible ? 1 : 0,
+              transition: 'opacity 0.5s ease'
+            }}
+          >
+            {QUOTES[quoteIndex]}
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -356,7 +524,7 @@ function MusicPlayer({ trackIndex, setTrackIndex, isPlaying, setIsPlaying, fakeP
   const currentTime = `${Math.floor(currentSec / 60)}:${String(currentSec % 60).padStart(2, '0')}`;
 
   return (
-    <div className="glass-card flex flex-col h-full p-6 gap-5
+    <div className="glass-card flex flex-col lg:h-full p-5 lg:p-6 gap-5
                     animate-[fadeSlideUp_0.5s_0.2s_ease_forwards] opacity-0"
          style={{ animationFillMode: 'forwards' }}
     >
@@ -377,7 +545,7 @@ function MusicPlayer({ trackIndex, setTrackIndex, isPlaying, setIsPlaying, fakeP
 
       {/* Album art */}
       <div
-        className="relative mx-auto w-48 h-48 rounded-2xl overflow-hidden shadow-2xl flex-shrink-0"
+        className="relative mx-auto w-36 h-36 md:w-44 md:h-44 rounded-2xl overflow-hidden shadow-2xl flex-shrink-0"
         style={{ boxShadow: `0 12px 40px ${themeColors[0]}66` }}
       >
         <img
@@ -392,7 +560,7 @@ function MusicPlayer({ trackIndex, setTrackIndex, isPlaying, setIsPlaying, fakeP
       </div>
 
       {/* Track info */}
-      <div className="text-center">
+      <div className="text-center mt-4">
         <p className="text-white font-semibold text-lg font-sans truncate">{track.title}</p>
         <p className="text-white/50 text-sm font-sans">{track.artist}</p>
       </div>
@@ -427,7 +595,7 @@ function MusicPlayer({ trackIndex, setTrackIndex, isPlaying, setIsPlaying, fakeP
             className="h-full rounded-full transition-all duration-300"
             style={{
               width: `${Math.min(fakeProgress, 100)}%`,
-              background: `linear-gradient(90deg, ${themeColors[0]}, ${themeColors[1]})`
+              background: 'linear-gradient(90deg, #a78bfa, #06b6d4)'
             }}
           />
         </div>
@@ -441,6 +609,7 @@ function MusicPlayer({ trackIndex, setTrackIndex, isPlaying, setIsPlaying, fakeP
       <div className="flex items-center justify-center gap-4">
         <button
           onClick={prev}
+          style={{ minWidth: 44, minHeight: 44 }}
           className="p-2.5 rounded-full text-white/60
                      hover:text-white hover:bg-white/10
                      transition-all hover:scale-110 active:scale-95"
@@ -457,6 +626,7 @@ function MusicPlayer({ trackIndex, setTrackIndex, isPlaying, setIsPlaying, fakeP
         </button>
         <button
           onClick={next}
+          style={{ minWidth: 44, minHeight: 44 }}
           className="p-2.5 rounded-full text-white/60
                      hover:text-white hover:bg-white/10
                      transition-all hover:scale-110 active:scale-95"
@@ -466,7 +636,7 @@ function MusicPlayer({ trackIndex, setTrackIndex, isPlaying, setIsPlaying, fakeP
       </div>
 
       {/* Volume */}
-      <div className="flex items-center gap-3 mt-auto">
+      <div className="flex items-center gap-3 mt-4">
         <Volume2 size={16} className="text-white/40 shrink-0" />
         <input
           type="range"
@@ -497,22 +667,161 @@ export default function App() {
   const [taskInput, setTaskInput] = useState('');
   const [inputShake, setInputShake] = useState(false);
 
+  /* ── Custom durations (in minutes) ── */
+  const [durations, setDurationsRaw] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('focusflow_durations'));
+      if (saved && saved.focus) return saved;
+    } catch { /* ignore */ }
+    return { ...DEFAULT_DURATIONS };
+  });
+  const setDurations = (d) => {
+    setDurationsRaw(d);
+    localStorage.setItem('focusflow_durations', JSON.stringify(d));
+  };
+
   /* ── Timer state ── */
   const [timerMode, setTimerMode] = useState('focus');
-  const [timeLeft, setTimeLeft] = useState(TIMER_DURATIONS.focus);
+  const [timeLeft, setTimeLeft] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('focusflow_durations'));
+      if (saved && saved.focus) return saved.focus * 60;
+    } catch { /* ignore */ }
+    return DEFAULT_DURATIONS.focus * 60;
+  });
   const [timerRunning, setTimerRunning] = useState(false);
+
+  /* ── Session counter ── */
+  const [sessionsToday, setSessionsToday] = useState(() => {
+    try {
+      const saved = localStorage.getItem('focusflow_sessions');
+      const data = saved ? JSON.parse(saved) : null;
+      const today = new Date().toDateString();
+      return data?.date === today ? data.count : 0;
+    } catch { return 0; }
+  });
+
+  const handleFocusComplete = useCallback(() => {
+    setSessionsToday(prev => {
+      const next = prev + 1;
+      localStorage.setItem('focusflow_sessions', JSON.stringify({
+        date: new Date().toDateString(),
+        count: next
+      }));
+      return next;
+    });
+  }, []);
 
   /* ── Persist tasks ── */
   useEffect(() => {
     localStorage.setItem('focusflow_tasks', JSON.stringify(tasks));
   }, [tasks]);
 
+  /* ── 4A: Dynamic browser tab title ── */
+  useEffect(() => {
+    if (timerRunning) {
+      const mm = String(Math.floor(timeLeft / 60)).padStart(2, '0');
+      const ss = String(timeLeft % 60).padStart(2, '0');
+      const label = timerMode === 'focus' ? '\uD83C\uDFAF Focus' : timerMode === 'short' ? '\u2615 Break' : '\uD83C\uDF3F Long Break';
+      document.title = `${mm}:${ss} \u2014 ${label} | FocusFlow`;
+    } else {
+      document.title = 'FocusFlow \u2014 Study Planner';
+    }
+  }, [timeLeft, timerRunning, timerMode]);
+
+  /* ── 4C: Keyboard shortcuts ── */
+  useEffect(() => {
+    const handler = (e) => {
+      // Don't fire if user is typing in an input
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setTimerRunning(r => !r);
+      } else if (e.key === 'r' || e.key === 'R') {
+        setTimerRunning(false);
+        setTimeLeft(durations[timerMode] * 60);
+      } else if (e.key === '1') {
+        setTimerMode('focus');
+        setTimerRunning(false);
+      } else if (e.key === '2') {
+        setTimerMode('short');
+        setTimerRunning(false);
+      } else if (e.key === '3') {
+        setTimerMode('long');
+        setTimerRunning(false);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [timerMode, durations]);
+
+  /* ── 4D: Request notification permission on mount ── */
+  useEffect(() => {
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission !== 'granted' && Notification.permission !== 'denied') {
+        Notification.requestPermission();
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  /* ── PWA install prompt ── */
+  const [showInstallPrompt, setShowInstallPrompt] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+
+  useEffect(() => {
+    const handler = (e) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+      setTimeout(() => setShowInstallPrompt(true), 5000);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstall = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    setShowInstallPrompt(false);
+    setDeferredPrompt(null);
+  };
+
   const activeTrack = PLAYLIST[trackIndex];
   const colors = activeTrack.themeColors;
 
+  const timerProps = {
+    timerMode, setTimerMode,
+    timeLeft, setTimeLeft,
+    timerRunning, setTimerRunning,
+    themeColors: colors,
+    durations, setDurations,
+    sessionsToday,
+    onFocusComplete: handleFocusComplete
+  };
+
+  const musicPlayerEl = (
+    <MusicPlayer
+      trackIndex={trackIndex} setTrackIndex={setTrackIndex}
+      isPlaying={isPlaying} setIsPlaying={setIsPlaying}
+      fakeProgress={fakeProgress} setFakeProgress={setFakeProgress}
+      volume={volume} setVolume={setVolume}
+      themeColors={colors}
+    />
+  );
+
+  const taskManagerEl = (
+    <TaskManager
+      tasks={tasks} setTasks={setTasks}
+      taskInput={taskInput} setTaskInput={setTaskInput}
+      inputShake={inputShake} setInputShake={setInputShake}
+      themeColors={colors}
+    />
+  );
+
   return (
     <div
-      className="min-h-screen w-full overflow-hidden noise-overlay relative"
+      className="min-h-screen w-full noise-overlay relative"
       style={{
         background: `
           radial-gradient(ellipse at 15% 50%, ${colors[0]}99 0%, transparent 55%),
@@ -524,51 +833,55 @@ export default function App() {
         transition: 'background 1.5s ease',
       }}
     >
-      {/* Main grid — 3 columns on lg+, single column below */}
+      {/* ── Desktop: 3 columns ── */}
       <div className="hidden lg:grid grid-cols-[300px_1fr_320px] gap-4 p-4 h-screen max-w-[1600px] mx-auto">
-        <TaskManager
-          tasks={tasks} setTasks={setTasks}
-          taskInput={taskInput} setTaskInput={setTaskInput}
-          inputShake={inputShake} setInputShake={setInputShake}
-          themeColors={colors}
-        />
-        <PomodoroTimer
-          timerMode={timerMode} setTimerMode={setTimerMode}
-          timeLeft={timeLeft} setTimeLeft={setTimeLeft}
-          timerRunning={timerRunning} setTimerRunning={setTimerRunning}
-          themeColors={colors}
-        />
-        <MusicPlayer
-          trackIndex={trackIndex} setTrackIndex={setTrackIndex}
-          isPlaying={isPlaying} setIsPlaying={setIsPlaying}
-          fakeProgress={fakeProgress} setFakeProgress={setFakeProgress}
-          volume={volume} setVolume={setVolume}
-          themeColors={colors}
-        />
+        {taskManagerEl}
+        <PomodoroTimer {...timerProps} />
+        {musicPlayerEl}
       </div>
 
-      {/* Mobile / small screens — stacked */}
-      <div className="lg:hidden flex flex-col gap-4 p-4 h-screen overflow-y-auto">
-        <TaskManager
-          tasks={tasks} setTasks={setTasks}
-          taskInput={taskInput} setTaskInput={setTaskInput}
-          inputShake={inputShake} setInputShake={setInputShake}
-          themeColors={colors}
-        />
-        <PomodoroTimer
-          timerMode={timerMode} setTimerMode={setTimerMode}
-          timeLeft={timeLeft} setTimeLeft={setTimeLeft}
-          timerRunning={timerRunning} setTimerRunning={setTimerRunning}
-          themeColors={colors}
-        />
-        <MusicPlayer
-          trackIndex={trackIndex} setTrackIndex={setTrackIndex}
-          isPlaying={isPlaying} setIsPlaying={setIsPlaying}
-          fakeProgress={fakeProgress} setFakeProgress={setFakeProgress}
-          volume={volume} setVolume={setVolume}
-          themeColors={colors}
-        />
+      {/* ── Tablet (md–lg): 2 columns ── */}
+      <div className="hidden md:grid lg:hidden grid-cols-[280px_1fr] gap-4 p-4 min-h-screen">
+        {taskManagerEl}
+        <div className="flex flex-col gap-4">
+          <PomodoroTimer {...timerProps} />
+          {musicPlayerEl}
+        </div>
       </div>
+
+      {/* ── Mobile (<md): single column stacked ── */}
+      <div className="md:hidden flex flex-col gap-4 p-4 min-h-screen pb-8">
+        <PomodoroTimer {...timerProps} />
+        {musicPlayerEl}
+        {taskManagerEl}
+      </div>
+
+      {/* ── PWA Install Banner ── */}
+      {showInstallPrompt && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50
+                        flex items-center gap-3 px-5 py-3 rounded-2xl
+                        border border-white/15 shadow-2xl"
+          style={{ background: 'rgba(15,12,41,0.92)', backdropFilter: 'blur(20px)' }}
+        >
+          <span className="text-2xl">📲</span>
+          <div>
+            <p className="text-white text-sm font-semibold">Install FocusFlow</p>
+            <p className="text-white/50 text-xs">Add to home screen for best experience</p>
+          </div>
+          <button onClick={handleInstall}
+            className="px-4 py-1.5 rounded-xl text-sm font-semibold text-white
+                       hover:brightness-110 active:scale-95 transition-all"
+            style={{ background: 'linear-gradient(135deg, #a78bfa, #06b6d4)' }}
+          >
+            Install
+          </button>
+          <button onClick={() => setShowInstallPrompt(false)}
+            className="text-white/30 hover:text-white/60 text-lg ml-1 transition-colors"
+          >
+            ✕
+          </button>
+        </div>
+      )}
     </div>
   );
 }
