@@ -48,12 +48,28 @@ const QUOTES = [
   "You are one focused session away from a breakthrough.",
 ];
 
+/* ━━━━━━━ CATEGORIES DATA ━━━━━━━ */
+const CATEGORIES = [
+  { id: 'general', label: 'General', color: '#94a3b8' },
+  { id: 'math',    label: 'Math',    color: '#f59e0b' },
+  { id: 'science', label: 'Science', color: '#10b981' },
+  { id: 'cs',      label: 'CS',      color: '#6366f1' },
+  { id: 'english', label: 'English', color: '#ec4899' },
+  { id: 'history', label: 'History', color: '#f97316' },
+];
+
 /* ══════════════════════════════════════════
    COMPONENT — TaskManager (Left Column)
    ══════════════════════════════════════════ */
 function TaskManager({ tasks, setTasks, taskInput, setTaskInput, inputShake, setInputShake, themeColors }) {
   const inputRef = useRef(null);
   const done = tasks.filter(t => t.done).length;
+
+  const [selectedCategory, setSelectedCategory] = useState('general');
+  const [filterCategory, setFilterCategory] = useState('all');
+  const [removingId, setRemovingId] = useState(null);
+  const [newTaskId, setNewTaskId] = useState(null);
+  const [completingId, setCompletingId] = useState(null);
 
   const addTask = () => {
     const text = taskInput.trim();
@@ -62,15 +78,41 @@ function TaskManager({ tasks, setTasks, taskInput, setTaskInput, inputShake, set
       setTimeout(() => setInputShake(false), 350);
       return;
     }
-    setTasks(prev => [{ id: Date.now(), text, done: false }, ...prev]);
+    const newTask = { id: Date.now(), text, done: false, category: selectedCategory };
+    setTasks(prev => [newTask, ...prev]);
+    setNewTaskId(newTask.id);
     setTaskInput('');
     inputRef.current?.focus();
+    setTimeout(() => setNewTaskId(null), 400);
   };
 
-  const toggleTask = id => setTasks(prev => prev.map(t => t.id === id ? { ...t, done: !t.done } : t));
-  const deleteTask = id => setTasks(prev => prev.filter(t => t.id !== id));
+  const toggleTask = id => {
+    setCompletingId(id);
+    setTimeout(() => setCompletingId(null), 400);
+    setTasks(prev => prev.map(t => t.id === id ? { ...t, done: !t.done } : t));
+  };
+
+  const deleteTask = id => {
+    setRemovingId(id);
+    setTimeout(() => {
+      setTasks(prev => prev.filter(t => t.id !== id));
+      setRemovingId(null);
+    }, 300);
+  };
 
   const handleKeyDown = e => { if (e.key === 'Enter') addTask(); };
+
+  /* Filter tasks */
+  const visibleTasks = filterCategory === 'all'
+    ? tasks
+    : tasks.filter(t => (t.category || 'general') === filterCategory);
+
+  /* Categories that have at least 1 task */
+  const usedCategories = CATEGORIES.filter(c =>
+    tasks.some(t => (t.category || 'general') === c.id)
+  );
+
+  const selectedCat = CATEGORIES.find(c => c.id === selectedCategory);
 
   return (
     <div className="glass-card flex flex-col lg:h-full p-5 lg:p-6 gap-3 animate-[fadeSlideUp_0.5s_ease_forwards]">
@@ -85,8 +127,8 @@ function TaskManager({ tasks, setTasks, taskInput, setTaskInput, inputShake, set
         </span>
       </div>
 
-      {/* Input */}
-      <div className={`flex gap-2 mb-2 ${inputShake ? 'animate-shake' : ''}`}>
+      {/* Input row: [input] [category dot] [+ button] */}
+      <div className={`flex items-center gap-2 mb-1 ${inputShake ? 'animate-shake' : ''}`}>
         <input
           ref={inputRef}
           value={taskInput}
@@ -97,6 +139,30 @@ function TaskManager({ tasks, setTasks, taskInput, setTaskInput, inputShake, set
                      text-white placeholder-white/30 outline-none focus:border-white/30
                      focus:ring-2 focus:ring-white/10 transition-all duration-200 font-sans text-sm"
         />
+        {/* Category cycling dot */}
+        <div className="relative group">
+          <button
+            type="button"
+            onClick={() => {
+              const idx = CATEGORIES.findIndex(c => c.id === selectedCategory);
+              setSelectedCategory(CATEGORIES[(idx + 1) % CATEGORIES.length].id);
+            }}
+            className="w-8 h-8 rounded-full flex-shrink-0
+                       border-2 border-white/20 cursor-pointer
+                       transition-all hover:scale-110 active:scale-95"
+            style={{ background: selectedCat?.color, minWidth: 32, minHeight: 32 }}
+            aria-label={`Category: ${selectedCat?.label}`}
+          />
+          {/* Tooltip */}
+          <span
+            className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2
+                       px-2 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap
+                       opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+            style={{ background: 'rgba(15,12,41,0.9)', color: selectedCat?.color, border: `1px solid ${selectedCat?.color}40` }}
+          >
+            {selectedCat?.label}
+          </span>
+        </div>
         <button
           onClick={addTask}
           className="p-2.5 rounded-xl border border-white/10 bg-white/5
@@ -108,52 +174,116 @@ function TaskManager({ tasks, setTasks, taskInput, setTaskInput, inputShake, set
         </button>
       </div>
 
+      {/* Category filter bar */}
+      {usedCategories.length > 0 && (
+        <div className="flex gap-1.5 flex-wrap mb-1">
+          <button
+            onClick={() => setFilterCategory('all')}
+            className="px-3 py-1 rounded-full text-xs cursor-pointer transition-all duration-200 border"
+            style={filterCategory === 'all'
+              ? { background: 'rgba(255,255,255,0.12)', borderColor: 'rgba(255,255,255,0.3)', color: 'rgba(255,255,255,0.8)' }
+              : { background: 'rgba(255,255,255,0.05)', borderColor: 'rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.5)' }
+            }
+          >
+            All
+          </button>
+          {usedCategories.map(cat => (
+            <button
+              key={cat.id}
+              onClick={() => setFilterCategory(filterCategory === cat.id ? 'all' : cat.id)}
+              className="px-3 py-1 rounded-full text-xs cursor-pointer transition-all duration-200 border flex items-center gap-1.5"
+              style={filterCategory === cat.id
+                ? { background: `${cat.color}20`, borderColor: cat.color, color: cat.color }
+                : { background: 'rgba(255,255,255,0.05)', borderColor: 'rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.5)' }
+              }
+            >
+              <span className="w-2 h-2 rounded-full" style={{ background: cat.color }} />
+              {cat.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Task list */}
-      <div className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-0 max-h-[400px] lg:max-h-none">
-        {tasks.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full gap-3 text-white/20">
-            <ListChecks size={40} strokeWidth={1} />
-            <p className="text-sm font-sans">Add your first task above</p>
+      <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-0 max-h-[400px] lg:max-h-none">
+        {visibleTasks.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 gap-3"
+               style={{ animation: 'taskSlideIn 0.4s ease forwards' }}>
+            <div className="text-4xl opacity-20">✓</div>
+            <p className="text-white/30 text-sm text-center font-sans">
+              {filterCategory === 'all'
+                ? 'No tasks yet. Add one above.'
+                : `No ${filterCategory} tasks.`}
+            </p>
           </div>
         ) : (
-          tasks.map(task => (
-            <div
-              key={task.id}
-              className="group flex items-center gap-3 p-3 rounded-xl
-                         bg-white/[0.03] hover:bg-white/[0.07]
-                         border border-white/[0.05] hover:border-white/10
-                         transition-all duration-200 cursor-pointer"
-              onClick={() => toggleTask(task.id)}
-            >
-              {/* Checkbox */}
+          visibleTasks.map(task => {
+            const cat = CATEGORIES.find(c => c.id === (task.category || 'general')) || CATEGORIES[0];
+            const isRemoving = task.id === removingId;
+            const isNew = task.id === newTaskId;
+            const isCompleting = task.id === completingId;
+
+            let animation = 'none';
+            if (isRemoving) animation = 'taskSlideOut 0.3s ease forwards';
+            else if (isNew) animation = 'taskSlideIn 0.35s ease forwards';
+            else if (isCompleting) animation = 'taskComplete 0.35s ease';
+
+            return (
               <div
-                className="w-5 h-5 rounded-full border-2 flex items-center justify-center
-                           transition-all duration-200 shrink-0"
-                style={task.done
-                  ? { background: `linear-gradient(135deg, ${themeColors[0]}, ${themeColors[1]})`, borderColor: 'transparent' }
-                  : { borderColor: 'rgba(255,255,255,0.3)' }
-                }
+                key={task.id}
+                className="group flex items-center gap-3 p-3 rounded-xl
+                           bg-white/[0.03] hover:bg-white/[0.07]
+                           border border-white/[0.05] hover:border-white/10
+                           transition-all duration-200 cursor-pointer"
+                style={{
+                  borderLeft: `3px solid ${cat.color}40`,
+                  animation,
+                  overflow: isRemoving ? 'hidden' : undefined
+                }}
+                onMouseEnter={e => e.currentTarget.style.borderLeftColor = cat.color}
+                onMouseLeave={e => e.currentTarget.style.borderLeftColor = `${cat.color}40`}
+                onClick={() => toggleTask(task.id)}
               >
-                {task.done && <Check size={12} className="text-white" />}
+                {/* Checkbox */}
+                <div
+                  className="w-5 h-5 rounded-full border-2 flex items-center justify-center
+                             transition-all duration-200 shrink-0"
+                  style={task.done
+                    ? { background: `linear-gradient(135deg, ${themeColors[0]}, ${themeColors[1]})`, borderColor: 'transparent' }
+                    : { borderColor: 'rgba(255,255,255,0.3)' }
+                  }
+                >
+                  {task.done && <Check size={12} className="text-white" />}
+                </div>
+
+                {/* Text */}
+                <span className={`flex-1 text-sm font-sans transition-all duration-200
+                  ${task.done ? 'line-through text-white/30' : 'text-white/80'}`}>
+                  {task.text}
+                </span>
+
+                {/* Category label pill */}
+                {cat.id !== 'general' && (
+                  <span
+                    className="text-xs px-2 py-0.5 rounded-full flex-shrink-0 opacity-60"
+                    style={{ background: `${cat.color}20`, color: cat.color, fontSize: '10px' }}
+                  >
+                    {cat.label}
+                  </span>
+                )}
+
+                {/* Delete */}
+                <button
+                  onClick={e => { e.stopPropagation(); deleteTask(task.id); }}
+                  className="task-delete-btn opacity-0 group-hover:opacity-100 transition-opacity
+                             duration-200 text-white/40 hover:text-red-400 p-1"
+                  style={{ minWidth: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <X size={14} />
+                </button>
               </div>
-
-              {/* Text */}
-              <span className={`flex-1 text-sm font-sans transition-all duration-200
-                ${task.done ? 'line-through text-white/30' : 'text-white/80'}`}>
-                {task.text}
-              </span>
-
-              {/* Delete */}
-              <button
-                onClick={e => { e.stopPropagation(); deleteTask(task.id); }}
-                className="task-delete-btn opacity-0 group-hover:opacity-100 transition-opacity
-                           duration-200 text-white/40 hover:text-red-400 p-1"
-                style={{ minWidth: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-              >
-                <X size={14} />
-              </button>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>
@@ -165,6 +295,9 @@ function TaskManager({ tasks, setTasks, taskInput, setTaskInput, inputShake, set
    ══════════════════════════════════════════ */
 function PomodoroTimer({ timerMode, setTimerMode, timeLeft, setTimeLeft, timerRunning, setTimerRunning, themeColors, durations, setDurations, sessionsToday, onFocusComplete }) {
   const cycleRef = useRef(0);
+  const [celebrating, setCelebrating] = useState(false);
+
+  const CONFETTI_COLORS = ['#a78bfa','#06b6d4','#f59e0b','#10b981','#ec4899','#ffffff'];
 
   const totalDuration = durations[timerMode] * 60;
   const radius = 120;
@@ -227,6 +360,8 @@ function PomodoroTimer({ timerMode, setTimerMode, timeLeft, setTimeLeft, timerRu
     } catch { /* ignore */ }
 
     if (timerMode === 'focus') {
+      setCelebrating(true);
+      setTimeout(() => setCelebrating(false), 2500);
       onFocusComplete();
       cycleRef.current += 1;
       const nextMode = cycleRef.current % 4 === 0 ? 'long' : 'short';
@@ -288,9 +423,29 @@ function PomodoroTimer({ timerMode, setTimerMode, timeLeft, setTimeLeft, timerRu
 
   return (
     <div className="glass-card flex flex-col items-center justify-between lg:h-full p-5 lg:p-8 gap-6 lg:gap-0
-                    animate-[fadeSlideUp_0.5s_0.1s_ease_forwards] opacity-0"
+                    animate-[fadeSlideUp_0.5s_0.1s_ease_forwards] opacity-0 relative overflow-hidden"
          style={{ animationFillMode: 'forwards' }}
     >
+      {/* Confetti burst */}
+      {celebrating && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-10">
+          {Array.from({ length: 20 }).map((_, i) => (
+            <div
+              key={i}
+              className="absolute"
+              style={{
+                left: `${20 + Math.random() * 60}%`,
+                top: '40%',
+                width: `${4 + Math.random() * 6}px`,
+                height: `${4 + Math.random() * 6}px`,
+                borderRadius: Math.random() > 0.5 ? '50%' : '2px',
+                background: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+                animation: `confettiFall ${0.8 + Math.random() * 1.2}s ease-out ${Math.random() * 0.4}s forwards`
+              }}
+            />
+          ))}
+        </div>
+      )}
       {/* Top section */}
       <div className="flex flex-col items-center gap-3">
         {/* Mode tabs */}
@@ -359,7 +514,9 @@ function PomodoroTimer({ timerMode, setTimerMode, timeLeft, setTimeLeft, timerRu
             transform="rotate(-90 140 140)"
             style={{
               transition: 'stroke-dashoffset 0.8s ease',
-              animation: timerRunning ? 'ringPulse 2s ease-in-out infinite' : 'none'
+              animation: celebrating
+                ? 'ringFlash 0.6s ease 3'
+                : timerRunning ? 'ringPulse 2s ease-in-out infinite' : 'none'
             }}
             filter="url(#glow)"
           />
@@ -410,15 +567,33 @@ function PomodoroTimer({ timerMode, setTimerMode, timeLeft, setTimeLeft, timerRu
               </button>
             </div>
           ) : (
-            <button
-              onClick={() => { setEditValue(durations[timerMode]); setIsEditingDuration(true); }}
-              className="flex items-center gap-1.5 mt-2 group cursor-pointer"
-            >
-              <span className="text-white/40 text-sm tracking-widest uppercase font-sans">
-                {modeLabel}
-              </span>
-              <Pencil size={12} className="text-white/20 group-hover:text-white/50 transition-colors" />
-            </button>
+            <div className="relative mt-2">
+              {/* Celebration message */}
+              <div style={{
+                opacity: celebrating ? 1 : 0,
+                transition: 'all 0.3s ease',
+                position: 'absolute',
+                left: '50%',
+                top: '50%',
+                transform: celebrating ? 'translate(-50%, -50%) scale(1)' : 'translate(-50%, -50%) scale(0.8)',
+                whiteSpace: 'nowrap'
+              }}>
+                <span className="text-white font-semibold text-base">
+                  🎯 Session complete!
+                </span>
+              </div>
+              {/* Normal mode label */}
+              <button
+                onClick={() => { setEditValue(durations[timerMode]); setIsEditingDuration(true); }}
+                className="flex items-center gap-1.5 group cursor-pointer"
+                style={{ opacity: celebrating ? 0 : 1, transition: 'opacity 0.3s ease' }}
+              >
+                <span className="text-white/40 text-sm tracking-widest uppercase font-sans">
+                  {modeLabel}
+                </span>
+                <Pencil size={12} className="text-white/20 group-hover:text-white/50 transition-colors" />
+              </button>
+            </div>
           )}
         </div>
       </div>
